@@ -1,6 +1,7 @@
 import { effectiveFG, playerTotals, ratio, statKeys, sumStats } from './stats.js';
 import { leadChart, dashboard } from './analytics-view.js';
 import { ratings } from './analytics.js';
+import { downloadCsv } from './exports.js';
 
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
@@ -60,15 +61,6 @@ let displayedPlayers = [];
 let lastViewKey = '';
 let chartObserver;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-
-async function api(path, body) {
-  const response = await fetch(path, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'No se pudo completar la operación.');
-  return data;
-}
 
 function showToast(message) {
   toast.textContent = message;
@@ -243,8 +235,7 @@ function matchesPage(id) {
     return heading(`vs. ${escape(match.opponent)}`, escape(fixtureLabel(match)), '<a href="#partidos" class="button">Volver a partidos</a>' + actions) +
       scoreboard(match, false) + (match.periods?.length ? `<div class="analyses quarter-detail">${periodScores(match)}${leadChart(match)}</div>` : '') + analyses([match], displayedPlayers) + playerTable();
   }
-  const backup = state.role === 'admin' ? '<a class="button" href="/api/backup.json">Copia JSON</a>' : '';
-  const title = heading('Partidos', `${matches.length} ${matches.length === 1 ? 'partido registrado' : 'partidos registrados'}`, '<a class="button" href="/api/partidos.csv">CSV de partidos</a>' + backup);
+  const title = heading('Partidos', `${matches.length} ${matches.length === 1 ? 'partido registrado' : 'partidos registrados'}`, '<button class="button" data-action="csv-matches">CSV de partidos</button><a class="button" href="/partidos.json" download>Copia JSON</a>');
   if (!matches.length) return title + emptyPanel();
   return title + `<div class="match-list">${matches.map((entry) => {
     const [className, label] = result(entry);
@@ -255,7 +246,7 @@ function matchesPage(id) {
 function playersPage() {
   const matches = scopeMatches(playerScope);
   displayedPlayers = playerTotals(matches);
-  const title = heading('Jugadores', 'Estadísticas individuales por partido o acumuladas', scopeControl(playerScope, 'players') + '<a class="button" href="/api/jugadores.csv">CSV de jugadores</a>');
+  const title = heading('Jugadores', 'Estadísticas individuales por partido o acumuladas', scopeControl(playerScope, 'players') + '<button class="button" data-action="csv-players">CSV de jugadores</button>');
   return title + (matches.length ? playerTable(true) : emptyPanel());
 }
 
@@ -273,12 +264,6 @@ function refreshLab(selector) {
   app.querySelector(selector)?.focus({preventScroll:true});
 }
 
-function renderLogin() {
-  lastViewKey = '';
-  chartObserver?.disconnect();
-  app.innerHTML = `<main class="screen-center"><form class="panel login-panel" id="login"><div class="login-brand">${clubLogo}<h1>${appName}</h1></div><p class="muted">Introduce la clave de acceso al panel.</p><label class="field">Clave de acceso<input name="code" type="password" required autocomplete="current-password"></label><p class="feedback error" id="login-error" role="alert" hidden></p><button class="button primary">Entrar ${icon('arrow')}</button></form></main>`;
-}
-
 function animateCharts(workspace, enter) {
   chartObserver?.disconnect();
   if (!enter || reduceMotion.matches || typeof IntersectionObserver !== 'function') return;
@@ -293,7 +278,6 @@ function animateCharts(workspace, enter) {
 }
 
 function render() {
-  if (!state.role) return renderLogin();
   const [section, detail] = location.hash.slice(1).split('/');
   const page = ['partidos', 'jugadores', 'analiticas'].includes(section) ? section : 'resumen';
   if (page !== 'jugadores') playerQuery = '';
@@ -303,14 +287,13 @@ function render() {
   const viewKey = JSON.stringify([page, detail, state.matches[0]?.addedAt, summaryScope, playerScope, analyticsScope, analyticsTrend]);
   const enter = lastViewKey !== viewKey;
   lastViewKey = viewKey;
-  const logout = `<button type="button" data-action="logout" aria-label="Cerrar sesión">${icon('logout')}<span>Salir</span></button>`;
   const first = allMatches().filter(m => m.date).at(-1)?.date;
   const year = first && Number(first.slice(0,4)) - Number(first.slice(5,7) < '07');
   const season = year ? `Temporada ${year}/${String(year + 1).slice(-2)}` : '';
   app.innerHTML = `<div class="layout ${page}"><header class="mast"><div>
     <a href="#resumen" class="brand">${clubLogo}<span>${escape(state.teamName)}<small>${appName}</small></span></a>
     <nav class="tabs" aria-label="Menú principal">${items.map(([id, label]) => `<a href="#${id}" ${page === id ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <div class="tools">${page === 'resumen' ? scopeControl(summaryScope, 'summary') : `<span>${escape(season)}</span>`}${state.demo ? '' : logout}</div>
+    <div class="tools">${page === 'resumen' ? scopeControl(summaryScope, 'summary') : `<span>${escape(season)}</span>`}</div>
     </div></header><main class="workspace${enter ? ' view-motion' : ''}" tabindex="-1">${content}</main></div>`;
   animateCharts(app.querySelector('.workspace'), enter);
 }
@@ -360,6 +343,8 @@ document.addEventListener('click', async (event) => {
     return;
   }
   switch (control.dataset.action) {
+    case 'csv-matches': downloadCsv(state.matches, 'matches'); break;
+    case 'csv-players': downloadCsv(state.matches, 'players'); break;
     case 'close': modal.close(); break;
     case 'toggle-columns': {
       showAllStats = !showAllStats;
@@ -368,10 +353,6 @@ document.addEventListener('click', async (event) => {
       control.textContent = showAllStats ? 'Ver resumen' : 'Ver todas las columnas';
       break;
     }
-    case 'logout':
-      try { await api('/api/logout', {}); await load(); }
-      catch (error) { showToast(error.message); }
-      break;
   }
 });
 
@@ -404,18 +385,6 @@ app.addEventListener('input', (event) => {
   app.querySelector('.player-table').innerHTML = playerRows();
 });
 
-app.addEventListener('submit', async (event) => {
-  if (event.target.id !== 'login') return;
-  event.preventDefault();
-  const form = event.target;
-  const button = form.querySelector('button');
-  const feedback = form.querySelector('#login-error');
-  button.disabled = true;
-  try { await api('/api/login', { code: form.elements.code.value }); await load(); }
-  catch (error) { feedback.hidden = false; feedback.textContent = error.message; }
-  finally { button.disabled = false; }
-});
-
 window.addEventListener('hashchange', () => {
   if (state) {
     render();
@@ -425,7 +394,11 @@ window.addEventListener('hashchange', () => {
 });
 
 async function load() {
-  state = await api('/api/state');
+  const response = await fetch('/partidos.json');
+  if (!response.ok) throw new Error('No se pudo cargar el archivo de partidos.');
+  const matches = await response.json();
+  if (!Array.isArray(matches)) throw new Error('El archivo de partidos tiene un formato incorrecto.');
+  state = { role: 'viewer', teamName: 'Sitges', demo: true, matches };
   app.setAttribute('aria-busy', 'false');
   render();
 }

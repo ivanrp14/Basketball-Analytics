@@ -1,45 +1,20 @@
-# Estadísticas
+# Estad?sticas
 
-Panel de estadísticas de solo lectura para un equipo de baloncesto. El servidor carga un archivo JSON para que el equipo pueda consultar los mismos partidos.
+Aplicaci?n p?blica de solo lectura para consultar los partidos y estad?sticas del B?squet Sitges. Los c?lculos y las descargas se realizan en el navegador.
 
-El logotipo del Bàsquet Sitges procede de su [documento de matrícula](https://www.clubbasquetsitges.com/wp-content/uploads/2024/09/2.-Info-matricula-24-25-Std.-pdf.pdf#page=1).
+## Ejecutar en local
 
-## Probar en este ordenador
+Con Node.js 22 o superior, ejecuta `npm start` y abre http://127.0.0.1:3000/. Tambi?n se puede servir la carpeta `public` con cualquier servidor web est?tico. Abrir el HTML directamente desde el disco puede impedir la carga del JSON.
 
-Con Node.js 22 o superior, ejecuta `npm.cmd start` desde PowerShell y abre [el panel local](http://127.0.0.1:3000/). No requiere instalar paquetes. Si el archivo de datos no existe, el modo local incluye el ejemplo **59–71** de la primera captura, con 12 jugadores. El equipo predeterminado es Sitges y se puede cambiar mediante `TEAM_NAME`.
+## Actualizar los partidos
 
-## Actualizar el historial
+El archivo publicado es `public/partidos.json`. Sustit?yelo por una lista JSON con la misma estructura y vuelve a publicar la web. El archivo y sus estad?sticas son p?blicos. `data/partidos.json` es la copia anterior local y no se usa en la web. Las descargas CSV y JSON est?n disponibles para todos los visitantes.
 
-Actualiza el JSON en `DATA_FILE` y reinicia el servicio para cargarlo. En local, el archivo predeterminado es `data/partidos.json` y está excluido de Git. Puedes obtenerlo desde **Partidos → Copia JSON** con la clave de administración.
+## Publicar en Cloudflare
 
-En **Resumen**, cambia de **Último partido** a **Todos los partidos** para consultar acumulados y comparar marcadores. Si ya hay datos reales, los acumulados omiten el ejemplo, que sigue disponible como partido individual. **Jugadores** reúne los registros por nombre, así que conviene mantener el mismo nombre de un partido al siguiente.
+El archivo `wrangler.jsonc` configura `public` como carpeta de archivos est?ticos. Conecta el repositorio en Workers & Pages, selecciona la rama principal, deja vac?o el comando de compilaci?n y usa `npx wrangler deploy` como comando de despliegue. Una vez conectado, cada push de esa rama actualizar? la web. Tambi?n puedes desplegar directamente la carpeta `public` con `npx wrangler deploy`, tras iniciar sesi?n en Cloudflare. Consulta la [integraci?n con Git](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) y la [configuraci?n de archivos est?ticos](https://developers.cloudflare.com/workers/static-assets/binding/).
 
-El marcador y los resultados recientes están juntos en el resumen. Las transiciones de vista, marcador y gráficos respetan la preferencia del dispositivo de reducir el movimiento.
-
-## Analítica y exportación
-
-- **Analítica** compara el tiro efectivo, las pérdidas, el rebote ofensivo y la frecuencia de tiros libres con los rivales. Incluye ataque, defensa y balance por 100 posesiones estimadas, evolución por partido, diferencial por cuarto, comparación local/visitante y tasas individuales por 40 minutos. Puedes filtrar por liga, pretemporada o localía. Las fórmulas y los tamaños de muestra aparecen en el panel. Las posesiones se estiman con las estadísticas de partido. [Glosario de estadísticas NBA](https://www.nba.com/stats/help/glossary?hidenav=true)
-- **Partidos → CSV de partidos** y **Jugadores → CSV de jugadores** descargan el historial registrado con métricas avanzadas. La tabla individual del CSV tiene una fila por jugador y partido. **Partidos → Copia JSON** descarga el archivo completo con la clave de administración para respaldarlo o llevarlo a otro servidor.
-
-## Compartir con el equipo
-
-El proyecto incluye dos claves de consulta. La clave de administración habilita además la descarga de la copia JSON. Configura estas variables en un alojamiento para Node.js con HTTPS y almacenamiento persistente. El modo local escucha únicamente en el propio ordenador.
-
-| Variable | Uso |
-| --- | --- |
-| `TEAM_NAME` | Nombre que verá el equipo |
-| `ADMIN_CODE` | Clave de consulta y copia JSON de al menos 16 caracteres |
-| `TEAM_CODE` | Clave de consulta de al menos 16 caracteres y distinta de la anterior |
-| `HOST` | Usa `0.0.0.0` si el alojamiento lo requiere |
-| `PORT` | Puerto, con `3000` por defecto |
-| `DATA_FILE` | Ruta del archivo JSON en un volumen persistente para una instancia del servidor |
-| `INCLUDE_EXAMPLE` | Usa `1` para incluir el ejemplo al iniciar una base nueva con acceso por clave |
-
-1. Sube el código al servidor. El proyecto arranca con `npm start` y no necesita compilar el frontend. Si configuras las variables en un archivo `.env` local, puedes iniciar con `node --env-file=.env server.js`. Usa una versión LTS de Node.js compatible. [Versiones de Node.js](https://nodejs.org/en/about/previous-releases)
-2. Coloca el JSON descargado en la ruta indicada por `DATA_FILE` antes de iniciar el servicio. Usa una carpeta persistente y da al proceso de Node permiso de lectura sobre el archivo.
-3. Configura HTTPS. En un VPS puedes dejar Node en `127.0.0.1` detrás de un proxy inverso. En un alojamiento gestionado como Render, configura un servicio web de Node con `HOST=0.0.0.0`, el `PORT` que entregue la plataforma y un disco persistente para el JSON. Se necesita un alojamiento que ejecute Node.js. [Servicio web de Render](https://render.com/docs/web-services) · [Discos persistentes](https://render.com/docs/disks)
-
-El ZIP de código se puede desplegar sin el historial. Para llevar también los partidos, usa la copia JSON por separado.
+El logotipo procede del [documento de matr?cula del club](https://www.clubbasquetsitges.com/wp-content/uploads/2024/09/2.-Info-matricula-24-25-Std.-pdf.pdf#page=1).
 
 ## Contraste del calendario de Sitges
 
