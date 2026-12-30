@@ -1,8 +1,10 @@
 import { effectiveFG, playerTotals, ratio, statKeys, sumStats } from './stats.js';
-import { leadChart, dashboard } from './analytics-view.js';
+import { labelStats, installTips, glossary } from './glossary.js';
+import { leadChart, dashboard, quarterDetail } from './analytics-view.js';
 import { ratings } from './analytics.js';
 import { downloadCsv } from './exports.js';
 
+installTips();
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const toast = document.querySelector('#toast');
@@ -189,7 +191,7 @@ function playerRows() {
     return value;
   };
   const query = searchable(playerQuery.trim());
-  const visible = displayedPlayers.filter((player) => !query || searchable(player.name).includes(query) || player.number === query);
+  const visible = displayedPlayers.filter((player) => !query || searchable(player.name).includes(query) || String(player.number) === query.replace(/^#/, ''));
   const sorted = visible.sort((a, b) => {
     if (sortKey === 'name') return sortDirection * a.name.localeCompare(b.name, 'es');
     const first = sortValue(a, sortKey);
@@ -206,9 +208,15 @@ function playerRows() {
     }).join('')}</tr>`).join('') || `<tr><td colspan="${activeColumns.length + 1}" class="empty">No hay jugadores que coincidan.</td></tr>`}</tbody></table>`;
 }
 
+function refreshPlayers() {
+  const table = app.querySelector('.player-table');
+  table.innerHTML = playerRows();
+  labelStats(table);
+}
+
 function playerTable(fullView = false) {
   return `<section class="panel"><div class="panel-head"><div><h2>Box score</h2><p>${displayedPlayers.length} jugadores · ${boxMode === 'poss' ? 'Por 100 posesiones estimadas en pista' : boxMode === 'game' ? 'Promedio por partido' : 'Totales de la selección'}</p>${boxMode === 'poss' ? '<p>Estimación según minutos jugados y posesiones del equipo. Los porcentajes mantienen sus valores acumulados.</p>' : ''}</div>
-    <div class="actions"><select class="select" aria-label="Formato de estadísticas" data-box-mode><option value="total" ${boxMode === 'total' ? 'selected' : ''}>Totales</option><option value="game" ${boxMode === 'game' ? 'selected' : ''}>Por partido</option><option value="poss" ${boxMode === 'poss' ? 'selected' : ''}>Por 100 posesiones</option></select>${fullView ? `<input class="input" type="search" aria-label="Buscar jugador" placeholder="Buscar jugador" id="player-search" value="${escape(playerQuery)}">` : ''}<button type="button" class="button" data-action="toggle-columns" aria-pressed="${showAllStats}">${showAllStats ? 'Ver resumen' : 'Ver todas las columnas'}</button></div></div>
+    <div class="actions"><button type="button" class="button" data-action="legend">Leyenda</button><select class="select" aria-label="Formato de estadísticas" data-box-mode><option value="total" ${boxMode === 'total' ? 'selected' : ''}>Totales</option><option value="game" ${boxMode === 'game' ? 'selected' : ''}>Por partido</option><option value="poss" ${boxMode === 'poss' ? 'selected' : ''}>Por 100 posesiones</option></select>${fullView ? `<input class="input" type="search" aria-label="Buscar jugador" placeholder="Buscar jugador" id="player-search" value="${escape(playerQuery)}">` : ''}<button type="button" class="button" data-action="toggle-columns" aria-pressed="${showAllStats}">${showAllStats ? 'Ver resumen' : 'Ver todas las columnas'}</button></div></div>
     <div class="table-wrap player-table" role="region" aria-label="Tabla de jugadores" tabindex="0">${playerRows()}</div></section>`;
 }
 
@@ -230,10 +238,17 @@ function matchesPage(id) {
   const match = matches.find((entry) => entry.id === id);
   if (match) {
     displayedPlayers = playerTotals([match]);
-    const actions = (match.source ? `<a class="button" href="${escape(match.source)}" target="_blank" rel="noopener noreferrer">${icon('link')} Ver fuente</a>` : '') +
-      (match.calendarSource ? `<a class="button" href="${escape(match.calendarSource)}" target="_blank" rel="noopener noreferrer">${icon('link')} Contraste del calendario</a>` : '');
+    const context = match.context;
+    const matchInfo = context ? `<section class="panel"><div class="panel-head"><div><h2>Información del partido</h2>
+      <p>Horario de calendario · <a href="${escape(context.scheduleSource)}">${escape(context.time)}</a></p>
+      <p>${escape(context.statsSource)} · ${escape(context.note)} <a href="${escape(context.noteSource)}">Ràdio Maricel</a></p>
+    </div></div></section>` : '';
+    const actions = (match.source ? `<a class="button" href="${escape(match.source)}" target="_blank" rel="noopener noreferrer">${icon('link')} Ficha FCBQ</a>` : '') +
+      (match.actaSource ? `<a class="button" href="${escape(match.actaSource)}" target="_blank" rel="noopener noreferrer">Acta FCBQ</a>` : '') +
+      (match.boxSource ? `<a class="button" href="${escape(match.boxSource)}" target="_blank" rel="noopener noreferrer">Dorsales y parciales</a>` : '') +
+      (match.calendarSource && match.calendarSource!==match.boxSource ? `<a class="button" href="${escape(match.calendarSource)}" target="_blank" rel="noopener noreferrer">${icon('link')} Contraste del calendario</a>` : '');
     return heading(`vs. ${escape(match.opponent)}`, escape(fixtureLabel(match)), '<a href="#partidos" class="button">Volver a partidos</a>' + actions) +
-      scoreboard(match, false) + (match.periods?.length ? `<div class="analyses quarter-detail">${periodScores(match)}${leadChart(match)}</div>` : '') + analyses([match], displayedPlayers) + playerTable();
+      scoreboard(match, false) + (match.periods?.length ? `<div class="analyses quarter-detail">${periodScores(match)}${leadChart(match)}</div>` : '') + quarterDetail(match) + analyses([match], displayedPlayers) + playerTable() + matchInfo;
   }
   const title = heading('Partidos', `${matches.length} ${matches.length === 1 ? 'partido registrado' : 'partidos registrados'}`, '<button class="button" data-action="csv-matches">CSV de partidos</button><a class="button" href="/partidos.json" download>Copia JSON</a>');
   if (!matches.length) return title + emptyPanel();
@@ -295,11 +310,13 @@ function render() {
     <nav class="tabs" aria-label="Menú principal">${items.map(([id, label]) => `<a href="#${id}" ${page === id ? 'aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
     <div class="tools">${page === 'resumen' ? scopeControl(summaryScope, 'summary') : `<span>${escape(season)}</span>`}</div>
     </div></header><main class="workspace${enter ? ' view-motion' : ''}" tabindex="-1">${content}</main></div>`;
+  labelStats(app);
   animateCharts(app.querySelector('.workspace'), enter);
 }
 
 function modalShell(title, body) {
   modal.innerHTML = `<div class="modal-head"><h2 id="modal-title">${title}</h2><button type="button" class="button" data-action="close" aria-label="Cerrar">${icon('close')}</button></div>${body}`;
+  labelStats(modal);
   if (!modal.open) modal.showModal();
 }
 
@@ -307,7 +324,7 @@ function showPlayer(index) {
   const player = displayedPlayers[index];
   if (!player) return;
   const cards = [['PTS', player.stats.pts], ['REB', player.stats.reb], ['AST', player.stats.ast], ['VAL', player.stats.pir]];
-  modalShell(escape(player.name), `<div class="modal-body"><div class="player-summary">${cards.map(([label, value]) => `<div><strong>${number(value)}</strong><span>${label}</span></div>`).join('')}</div><div class="table-wrap" tabindex="0" role="region" aria-label="Partidos del jugador"><table><thead><tr><th scope="col">Partido</th><th scope="col">MIN</th><th scope="col">PTS</th><th scope="col">REB</th><th scope="col">AST</th></tr></thead><tbody>${player.games.map(({ match, stats }) => `<tr><td><a href="#partidos/${escape(match.id)}" data-action="close">${escape(match.opponent)}</a><br><small class="muted">${escape(fixtureDate(match))}</small></td><td>${minutes(stats.min)}</td><td>${number(stats.pts)}</td><td>${number(stats.reb)}</td><td>${number(stats.ast)}</td></tr>`).join('')}</tbody></table></div></div>`);
+  modalShell((player.number != null ? '#' + escape(player.number) + ' ' : '') + escape(player.name), `<div class="modal-body">${player.games.length>1 ? '<p class="muted">Dorsal del último partido de liga en la selección, si lo hay. Cada fila conserva el dorsal de ese día.</p>' : ''}<div class="player-summary">${cards.map(([label, value]) => `<div><strong>${number(value)}</strong><span>${label}</span></div>`).join('')}</div><div class="table-wrap" tabindex="0" role="region" aria-label="Partidos del jugador"><table><thead><tr><th scope="col">Partido</th><th scope="col">Dorsal</th><th scope="col">MIN</th><th scope="col">PTS</th><th scope="col">REB</th><th scope="col">AST</th></tr></thead><tbody>${player.games.map(({ match, stats, number: jersey }) => `<tr><td><a href="#partidos/${escape(match.id)}" data-action="close">${escape(match.opponent)}</a><br><small class="muted">${escape(fixtureDate(match))}</small></td><td>#${escape(jersey)}</td><td>${minutes(stats.min)}</td><td>${number(stats.pts)}</td><td>${number(stats.reb)}</td><td>${number(stats.ast)}</td></tr>`).join('')}</tbody></table></div></div>`);
 }
 
 document.addEventListener('click', async (event) => {
@@ -337,18 +354,18 @@ document.addEventListener('click', async (event) => {
     const key = control.dataset.sort;
     sortDirection = tableSort === key ? -sortDirection : key === 'name' ? 1 : -1;
     tableSort = key;
-    const table = app.querySelector('.player-table');
-    table.innerHTML = playerRows();
-    table.querySelector(`[data-sort="${key}"]`)?.focus();
+    refreshPlayers();
+    app.querySelector(`[data-sort="${key}"]`)?.focus();
     return;
   }
   switch (control.dataset.action) {
     case 'csv-matches': downloadCsv(state.matches, 'matches'); break;
     case 'csv-players': downloadCsv(state.matches, 'players'); break;
+    case 'legend': modalShell('Leyenda de estadísticas', glossary()); break;
     case 'close': modal.close(); break;
     case 'toggle-columns': {
       showAllStats = !showAllStats;
-      app.querySelector('.player-table').innerHTML = playerRows();
+      refreshPlayers();
       control.setAttribute('aria-pressed', showAllStats);
       control.textContent = showAllStats ? 'Ver resumen' : 'Ver todas las columnas';
       break;
@@ -380,9 +397,19 @@ app.addEventListener('change', (event) => {
 });
 
 app.addEventListener('input', (event) => {
+  const chart = event.target.closest('.flow-chart');
+  if (chart && event.target.type==='range') {
+    const slider=event.target;
+    const step=JSON.parse(chart.dataset.steps)[slider.valueAsNumber];
+    chart.querySelector('.flow-readout strong').textContent=step.score;
+    chart.querySelector('.flow-readout span').textContent=step.label;
+    chart.style.setProperty('--pos',100*slider.valueAsNumber/Number(slider.max)+'%');
+    slider.setAttribute('aria-valuetext',step.score+' · '+step.label);
+    return;
+  }
   if (event.target.id !== 'player-search') return;
   playerQuery = event.target.value;
-  app.querySelector('.player-table').innerHTML = playerRows();
+  refreshPlayers();
 });
 
 window.addEventListener('hashchange', () => {

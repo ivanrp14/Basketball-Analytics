@@ -210,5 +210,12 @@ export function playerTotals(matches) {
       players.get(key).games.push({ match, stats: player.stats, number: player.number, started: player.started });
     }
   }
-  return [...players.values()].map((player) => ({ ...player, stats: player.games.length === 1 ? player.games[0].stats : sumStats(player.games.map(({ stats }) => stats)) }));
+  return [...players.values()].map(player => {
+    const { games } = player;
+    // En un acumulado, usar el último dorsal de liga conocido dentro de la muestra.
+    const dated = games.filter(g => g.match.date && g.number != null);
+    const latest = dated.sort((a,b) => b.match.date.localeCompare(a.match.date));
+    const shirt = latest.find(g => g.match.phase === 'liga') ?? latest[0] ?? games[0];
+    return { ...player, number: shirt.number, stats: games.length === 1 ? games[0].stats : sumStats(games.map(g => g.stats)) };
+  });
 }

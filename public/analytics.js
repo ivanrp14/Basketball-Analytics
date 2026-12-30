@@ -58,6 +58,25 @@ export function per40(value, seconds) {
   return known(value, seconds) && seconds > 0 ? 2400 * value / seconds : null;
 }
 
+
+export function onOff(games) {
+  let on = 0, off = 0, seconds = 0, rest = 0, count = 0;
+  for (const {match,stats} of games) {
+    if (!(match.periods?.length >= 4) || !Number.isFinite(stats.plus)) continue;
+    const duration = 2400 + 300 * (match.periods.length-4);
+    if (!Number.isFinite(stats.min) || stats.min <= 0 || stats.min > duration) continue;
+    const margin = match.teamStats.pts - match.opponentStats.pts;
+    if (!Number.isFinite(margin) || (stats.min === duration && stats.plus !== margin)) continue;
+    on += stats.plus;
+    off += margin - stats.plus;
+    seconds += stats.min;
+    rest += duration - stats.min;
+    count++;
+  }
+  const on40 = per40(on,seconds), off40 = per40(off,rest);
+  return {count,seconds,rest,on40,off40,delta:on40 == null || off40 == null ? null : on40-off40};
+}
+
 export function playerMetrics(stats) {
   return { ts: trueShooting(stats), efg: effectiveFG(stats),
     points40: per40(stats.pts, stats.min), rebounds40: per40(stats.reb, stats.min), assists40: per40(stats.ast, stats.min),
